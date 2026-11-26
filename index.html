@@ -295,6 +295,8 @@ section:has(#sb-auth-status) a{color:#b7f36b!important}
 }
 </style>
 <style>
+
+
 /* Supabase cloud control stays above the new bottom navigation */
 #sb-cloud-toggle{bottom:calc(85px + env(safe-area-inset-bottom))!important;right:14px!important}
 #staticWordRows{display:none}
@@ -341,6 +343,43 @@ header > button[onclick*="settings"]{display:none!important}
 .home-level-track{height:7px;background:#363d46;border-radius:8px;overflow:hidden}
 .home-level-fill{height:100%;background:#b7f36b;border-radius:8px}
 @media(max-width:380px){.home-progress-ring{width:108px;height:108px}.home-progress-center{width:87px;height:87px}.home-progress-center strong{font-size:23px}.home-progress-main{gap:12px}}
+
+/* 単語検索欄のクリアボタン */
+.word-search-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.word-search-wrap input {
+  width: 100%;
+  padding-right: 44px;
+}
+
+/* Safari標準のクリアボタンは非表示 */
+.word-search-wrap input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.word-search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.word-search-clear:active {
+  color: var(--accent);
+  background: var(--panel2);
+}
+
 </style>
 </head>
 <body>
@@ -437,8 +476,32 @@ header > button[onclick*="settings"]{display:none!important}
   <div id="listWordsView" hidden>
     <div class="word-list-sticky compact-head">
       <div class="compact-top"><button class="btn small subtle" onclick="showListIndex()">← 戻る</button><strong id="selectedListTitle">初級</strong><button class="btn small subtle" id="renameListButton" type="button" onclick="openRenameList()" hidden>名前変更</button><button class="btn small subtle" id="deleteListButton" type="button" onclick="deleteCustomList()" hidden>削除</button><button class="btn small subtle" id="listSearchToggle" type="button" onclick="toggleListSearch()" aria-label="検索を開く" aria-expanded="false" title="検索">⌕</button><button class="btn small" onclick="openAdd()">＋</button><button class="btn small" onclick="toggleListSettings()" aria-label="表示設定">⚙</button></div>
-      <div class="field list-search-panel" id="listSearchPanel" hidden><input id="search" type="search" placeholder="単語・意味・例文を検索…" oninput="renderWords()" autocomplete="off" aria-label="単語検索"></div>
-      <button type="button" class="range-summary" onclick="togglePageRange()"><span>▤ <span id="rangeSummary">1〜1ページ</span></span><span id="rangeWordCount">6語</span><span>⌄</span></button>
+      
+<div class="field list-search-panel" id="listSearchPanel" hidden>
+  <div class="word-search-wrap">
+    <input
+      id="search"
+      type="search"
+      placeholder="単語・意味・例文を検索…"
+      oninput="renderWords()"
+      autocomplete="off"
+      aria-label="単語検索"
+    >
+    <button
+      type="button"
+      class="word-search-clear"
+      aria-label="検索語をすべて削除"
+      title="検索語を削除"
+      onclick="
+        const input = document.getElementById('search');
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      "
+    >×</button>
+  </div>
+</div>
+<button type="button" class="range-summary" onclick="togglePageRange()"><span>▤ <span id="rangeSummary">1〜1ページ</span></span><span id="rangeWordCount">6語</span><span>⌄</span></button>
       <div class="range-panel" id="pageRangePanel" hidden><div class="range-fields"><label>開始ページ<select id="startPage" onchange="validatePageRange('start')"></select></label><label>終了ページ<select id="endPage" onchange="validatePageRange('end')"></select></label></div><button class="btn primary full small" onclick="applyPageRange()">この範囲を表示</button></div>
       <div class="range-panel" id="listSettingsPanel" hidden><div class="setting-choices"><label><input type="checkbox" id="settingKo" checked onchange="setListVisibility('ko',this.checked)"> 韓国語を表示</label><label><input type="checkbox" id="settingJa" checked onchange="setListVisibility('ja',this.checked)"> 日本語を表示</label><label><input type="checkbox" id="shuffleWords" onchange="toggleWordShuffle(this.checked)"> ランダム表示</label><label><input type="checkbox" id="settingExamples" checked onchange="setListExamples(this.checked)"> 例文を表示</label><label><input type="checkbox" class="dynamicStatusFilter" value="known" checked onchange="renderWords()"> 暗記済み</label><label><input type="checkbox" class="dynamicStatusFilter" value="unseen" checked onchange="renderWords()"> 未確認</label><label><input type="checkbox" class="dynamicStatusFilter" value="unknown" checked onchange="renderWords()"> 未暗記</label><label><input type="checkbox" id="examplesOnly" onchange="renderWords()"> 例文付きのみ</label></div></div>
     </div>
