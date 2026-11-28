@@ -755,22 +755,69 @@ async function openWordEditor(w){
 }
 async function deleteCustomWord(key,word){
   if(isBuiltinList(key))return;
+
   if(!confirm(`「${word}」を削除しますか？\nこの単語の暗記状況も削除されます。元に戻せません。`))return;
-  const button=el('deleteWordBtn');if(button.disabled)return;
+
+  const button=el('deleteWordBtn');
+  if(button.disabled)return;
   button.disabled=true;
+
   try{
     const user=await getSignedInUser();
-    const filter=q=>q.eq('user_id',user.id).eq('list_key',key).eq('word',word);
-    // Progress is keyed by word. Delete it before removing the word record.
-    const progress=await filter(supabaseClient.from('word_progress').delete());
+
+    const filter=q=>q
+      .eq('user_id',user.id)
+      .eq('list_key',key)
+      .eq('word',word);
+
+    const progress=await filter(
+      supabaseClient.from('word_progress').delete()
+    );
     if(progress.error)throw progress.error;
-    const result=await filter(supabaseClient.from('vocab_words').delete().select('word'));
+
+    const result=await filter(
+      supabaseClient.from('vocab_words').delete().select('id')
+    );
     if(result.error)throw result.error;
-    if(!result.data?.length)throw new Error('削除対象の単語が見つかりません。');
+
+    if(!result.data?.length){
+      throw new Error('削除対象の単語が見つかりません。');
+    }
+
+    await window.VocabHistory.append(
+      user.id,
+      'word',
+      String(result.data[0].id),
+      {},
+      [
+        'word',
+        'meaning',
+        'example',
+        'example_meaning',
+        'list_key',
+        'page',
+        'sort_order'
+      ]
+    );
+
+    await window.VocabHistory.append(
+      user.id,
+      'progress',
+      JSON.stringify([key,word]),
+      {},
+      ['status']
+    );
+
     el('wordEditDialog').close();
     await loadRealData();
-    refreshPageSelectors();renderWords();
-  }catch(e){showEditError(e)}finally{button.disabled=false}
+    refreshPageSelectors();
+    renderWords();
+
+  }catch(e){
+    showEditError(e);
+  }finally{
+    button.disabled=false;
+  }
 }
 async function deleteCustomList(){
   const key=currentList;
