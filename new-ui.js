@@ -1549,29 +1549,12 @@ function mapStatus(s){
 
   return 'unseen';
 }async function loadRealData(){if(typeof supabaseClient==='undefined'){safeText('cloudStatusText','接続できません');return}try{const {data:auth,error:authErr}=await supabaseClient.auth.getUser();if(authErr)throw authErr;const user=auth?.user;safeText('cloudStatusText',user?'ログイン中：'+user.email:'未ログイン');safeText('cloudStatusBadge',user?'接続中':'未接続');lists={};listNames={};for(const [key,name,variable] of names){const builtin={beginner:typeof beginnerWords!=='undefined'?beginnerWords:[],intermediate:typeof intermediateWords!=='undefined'?intermediateWords:[],advanced:typeof advancedWords!=='undefined'?advancedWords:[],expressionup:typeof expressionUpWords!=='undefined'?expressionUpWords:[]};const source=builtin[key];lists[key]=(Array.isArray(source)?source:[]).map(w=>{const parsed=splitLegacyExample(w.meaning,w.example);return {ko:w.word,ja:parsed.meaning,ex:parsed.example,exja:w.example_meaning||'',status:'unseen',known:false,page:w.page}});listNames[key]=name}if(user){
-const results = await Promise.all([
-  supabaseClient
-    .from("vocab_lists")
-    .select("list_key,name")
-    .eq("user_id", user.id),
+const { data: listRows, error: listError } = await supabaseClient
+  .from("vocab_lists")
+  .select("list_key,name")
+  .eq("user_id", user.id);
 
-  fetchAllSupabaseRows(
-    "vocab_words",
-    "id,list_key,word,meaning,example,example_meaning,page",
-    user.id
-  ),
-
-  fetchAllSupabaseRows(
-    "word_progress",
-    "list_key,word,status",
-    user.id
-  )
-
-]);
-
-if (results[0].error) {
-  throw results[0].error;
-}
+if (listError) throw listError;
 const historyRows = await window.VocabHistory.fetchLatest(user.id);
 
 const wordHistory = new Map();
@@ -1610,9 +1593,6 @@ for (const row of historyRows) {
     }
   }
 }
-const listRows = results[0].data || [];
-const wordRows = results[1];
-const progressRows = results[2];
 
 console.log("Supabase読み込み件数", {
   lists: listRows.length,
@@ -1643,14 +1623,10 @@ for(const key of allListKeys){
 
   listNames[key] = name;
   lists[key] = [];
-}const allWordIds = new Set([
-  ...wordRows.map(w => String(w.id)),
-  ...wordHistory.keys()
-]);
+}
+const allWordIds = new Set(wordHistory.keys());
 
-const wordRowMap = new Map(
-  wordRows.map(w => [String(w.id), w])
-);
+const wordRowMap = new Map();
 
 for(const id of allWordIds){
   const history = wordHistory.get(id) || {};
@@ -1684,9 +1660,9 @@ for(const id of allWordIds){
 
   const parsed = splitLegacyExample(meaning, example);
 
-  const existing = isBuiltinList(listKey)
-    ? lists[listKey].find(item => item.ko === old.word)
-    : null;
+const existing = isBuiltinList(listKey)
+  ? lists[listKey].find(item => item.ko === word)
+  : null;
 
   if(existing){
     existing.id = id;
