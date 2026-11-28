@@ -643,102 +643,104 @@ function collectWordExamplePairs() {
   };
 }
 async function openWordEditor(w){
-  const dialog=el('wordEditDialog');if(!dialog)return;
-  const listKey=currentList,original=w.ko;
-  el('editWordKo').value=w.ko;el('editWordJa').value=w.ja;el('editExamplePairs').replaceChildren();for(const pair of examplePairs(w.ex,w.exja))addWordExamplePair(pair.ko,pair.ja);el('addEditExamplePair').onclick=()=>addWordExamplePair();
+  const dialog=el('wordEditDialog');
+  if(!dialog)return;
+
+  const listKey=currentList;
+  const original=w.ko;
+  const wordId=w.id;
+
+  el('editWordKo').value=w.ko;
+  el('editWordJa').value=w.ja;
+  el('editExamplePairs').replaceChildren();
+
+  for(const pair of examplePairs(w.ex,w.exja)){
+    addWordExamplePair(pair.ko,pair.ja);
+  }
+
+  el('addEditExamplePair').onclick=()=>addWordExamplePair();
   dialog.showModal();
+
   el('deleteWordBtn').hidden=isBuiltinList(listKey);
   el('deleteWordBtn').onclick=()=>deleteCustomWord(listKey,original);
+
   el('saveWordEdit').onclick=async()=>{
-    const button=el('saveWordEdit');if(button.disabled)return;
-    const ko = el("editWordKo").value.trim();
-    const ja = el("editWordJa").value.trim();
-    
-    const pendingPairs = [
-      ...el("editExamplePairs").children
-    ].filter(node => node.dataset.pendingDelete === "true");
-    
-    if (pendingPairs.length > 0) {
-      const confirmed = confirm(
-        `${pendingPairs.length}件の例文を削除して保存しますか？`
-      );
-    
-      if (!confirmed) return;
+    const button=el('saveWordEdit');
+    if(button.disabled)return;
+
+    const ko=el('editWordKo').value.trim();
+    const ja=el('editWordJa').value.trim();
+
+    const pendingPairs=[...el('editExamplePairs').children]
+      .filter(node=>node.dataset.pendingDelete==='true');
+
+    if(pendingPairs.length>0){
+      if(!confirm(`${pendingPairs.length}件の例文を削除して保存しますか？`))return;
     }
-    
-    let ex, exja;
-    
-    try {
-      ({ ex, exja } = collectWordExamplePairs());
-    } catch (error) {
+
+    let ex,exja;
+    try{
+      ({ex,exja}=collectWordExamplePairs());
+    }catch(error){
       alert(error.message);
       return;
     }
-    if(!ko||!ja){alert('韓国語と日本語訳は必須です。');return}
-    try{validateExampleLines(ex,exja)}catch(error){alert(error.message);return}
-    if(isBuiltinList(listKey)&&ko!==original){alert('標準リストの単語そのものは変更できません。意味と例文を編集してください。');return}
-    // A word is the progress key. Renaming a studied word would orphan its progress;
-    // defer that operation until a safe progress migration is implemented.
+
+    if(!ko||!ja){
+      alert('韓国語と日本語訳は必須です。');
+      return;
+    }
+
+    try{validateExampleLines(ex,exja)}
+    catch(error){alert(error.message);return}
+
+    if(isBuiltinList(listKey)&&ko!==original){
+      alert('標準リストの単語そのものは変更できません。意味と例文を編集してください。');
+      return;
+    }
+
     if(ko!==original&&w.status!=='unseen'){
-      alert('暗記記録がある単語の名前変更は、記録保護のため現在できません。意味と例文は編集できます。');return;
+      alert('暗記記録がある単語の名前変更は、現在できません。');
+      return;
     }
+
     if(ko!==original&&(lists[listKey]||[]).some(item=>item.ko===ko)){
-      alert('同じ単語がこのリストに存在します。');return;
+      alert('同じ単語がこのリストに存在します。');
+      return;
     }
+
     button.disabled=true;
+
     try{
       const user=await getSignedInUser();
-      let result;
-    if(isBuiltinList(listKey)){
-      const {data:found,error:readError}=await supabaseClient.from('vocab_words').select('id').eq('user_id',user.id).eq('list_key',listKey).eq('word',original).limit(1);
-      if(readError)throw readError;
-    
-      if(found?.length){
-        result=await supabaseClient.from('vocab_words').update({
+
+      if(!wordId){
+        throw new Error('単語IDが見つかりません。');
+      }
+
+      await window.VocabHistory.append(
+        user.id,
+        'word',
+        String(wordId),
+        {
+          word:ko,
           meaning:ja,
           example:ex,
           example_meaning:exja
-        }).eq('user_id',user.id).eq('list_key',listKey).eq('word',original).select('id');
-      }else{
-        result=await supabaseClient.from('vocab_words').insert({
-          user_id:user.id,
-          list_key:listKey,
-          word:original,
-          meaning:ja,
-          example:ex,
-          example_meaning:exja,
-          page:Math.max(1,Math.ceil((lists[listKey]||[]).findIndex(item=>item.ko===original)/80)+1)
-        }).select('id');
-      }
-    }else{
-      result=await supabaseClient.from('vocab_words').update({
-        word:ko,
-        meaning:ja,
-        example:ex,
-        example_meaning:exja
-      }).eq('user_id',user.id).eq('list_key',listKey).eq('word',original).select('id');
+        }
+      );
+
+      dialog.close();
+      await loadRealData();
+
+    }catch(e){
+      showEditError(e);
+    }finally{
+      button.disabled=false;
     }
-    
-    if(result.error)throw result.error;
-    if(!result.data?.length)throw new Error('編集対象が見つかりません。');
-    
-    await window.VocabHistory.append(
-      user.id,
-      'word',
-      String(result.data[0].id),
-      {
-        word:ko,
-        meaning:ja,
-        example:ex,
-        example_meaning:exja
-      }
-    );
-    
-    dialog.close();
-    await loadRealData();
-    }catch(e){showEditError(e)}finally{button.disabled=false}
   };
 }
+
 async function deleteCustomWord(key,word){
   if(isBuiltinList(key))return;
 
@@ -750,40 +752,18 @@ async function deleteCustomWord(key,word){
 
   try{
     const user=await getSignedInUser();
+    const target=(lists[key]||[]).find(w=>w.ko===word);
 
-    const filter=q=>q
-      .eq('user_id',user.id)
-      .eq('list_key',key)
-      .eq('word',word);
-
-    const progress=await filter(
-      supabaseClient.from('word_progress').delete()
-    );
-    if(progress.error)throw progress.error;
-
-    const result=await filter(
-      supabaseClient.from('vocab_words').delete().select('id')
-    );
-    if(result.error)throw result.error;
-
-    if(!result.data?.length){
-      throw new Error('削除対象の単語が見つかりません。');
+    if(!target?.id){
+      throw new Error('単語IDが見つかりません。');
     }
 
     await window.VocabHistory.append(
       user.id,
       'word',
-      String(result.data[0].id),
+      String(target.id),
       {},
-      [
-        'word',
-        'meaning',
-        'example',
-        'example_meaning',
-        'list_key',
-        'page',
-        'sort_order'
-      ]
+      ['word','meaning','example','example_meaning','list_key','page','sort_order']
     );
 
     await window.VocabHistory.append(
@@ -1191,51 +1171,73 @@ function openAdd(){
 }
 async function submitNewWord(event){
   event.preventDefault();
-  const button=el('saveWordBtn');if(button.disabled)return;
+
+  const button=el('saveWordBtn');
+  if(button.disabled)return;
+
   const key=el('wordTargetList').value;
-  const ko=el('editKo').value.trim(),ja=el('editJa').value.trim(),ex=el('editEx').value.trim();
+  const ko=el('editKo').value.trim();
+  const ja=el('editJa').value.trim();
+  const ex=el('editEx').value.trim();
   const exja=el('editExJa').value.trim();
-  if(!editableListKeys().includes(key)){alert('自作リストを選択してください。');return}
-  if(!ko||!ja){alert('韓国語と日本語訳は必須です。');return}
-  try{validateExampleLines(ex,exja)}catch(error){alert(error.message);return}
-  if((lists[key]||[]).some(w=>w.ko===ko)){alert('このリストには同じ単語がすでにあります。');return}
+
+  if(!editableListKeys().includes(key)){
+    alert('自作リストを選択してください。');
+    return;
+  }
+
+  if(!ko||!ja){
+    alert('韓国語と日本語訳は必須です。');
+    return;
+  }
+
+  try{validateExampleLines(ex,exja)}
+  catch(error){alert(error.message);return}
+
+  if((lists[key]||[]).some(w=>w.ko===ko)){
+    alert('このリストには同じ単語がすでにあります。');
+    return;
+  }
+
   button.disabled=true;
+
   try{
     const user=await getSignedInUser();
-    const page=Math.max(1,Math.ceil(((lists[key]||[]).length+1)/WORDS_PER_PAGE));
-const {data,error}=await supabaseClient.from('vocab_words')
-  .insert({
-    user_id:user.id,
-    list_key:key,
-    word:ko,
-    meaning:ja,
-    example:ex,
-    example_meaning:exja,
-    page
-  })
-  .select('id,sort_order');
+    const page=Math.max(
+      1,
+      Math.ceil(((lists[key]||[]).length+1)/WORDS_PER_PAGE)
+    );
 
-if(error)throw error;
-if(!data?.length)throw new Error('追加した単語を確認できませんでした。');
+    const id=crypto.randomUUID();
 
-await window.VocabHistory.append(
-  user.id,
-  'word',
-  String(data[0].id),
-  {
-    word:ko,
-    meaning:ja,
-    example:ex,
-    example_meaning:exja,
-    list_key:key,
-    page,
-    sort_order:data[0].sort_order
-  }
-);
+    await window.VocabHistory.append(
+      user.id,
+      'word',
+      String(id),
+      {
+        word:ko,
+        meaning:ja,
+        example:ex,
+        example_meaning:exja,
+        list_key:key,
+        page,
+        sort_order:(lists[key]||[]).length
+      }
+    );
+
     el('editDialog').close();
     await loadRealData();
-    if(currentList===key&&!el('listWordsView').hidden){refreshPageSelectors();renderWords()}
-  }catch(e){showEditError(e)}finally{button.disabled=false}
+
+    if(currentList===key&&!el('listWordsView').hidden){
+      refreshPageSelectors();
+      renderWords();
+    }
+
+  }catch(e){
+    showEditError(e);
+  }finally{
+    button.disabled=false;
+  }
 }
 document.addEventListener('DOMContentLoaded',()=>{
   const form=el('wordForm');if(form)form.addEventListener('submit',submitNewWord);
