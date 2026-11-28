@@ -863,9 +863,22 @@ async function saveCreatedList(event){
   try{
     const user=await getSignedInUser();
     const key='custom_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
-    const {data,error}=await supabaseClient.from('vocab_lists').insert({user_id:user.id,list_key:key,name}).select('list_key');
-    if(error)throw error;
-    if(!data?.length)throw new Error('作成したリストを確認できませんでした。');
+const {data,error}=await supabaseClient
+  .from('vocab_lists')
+  .insert({user_id:user.id,list_key:key,name})
+  .select('list_key');
+
+if(error)throw error;
+if(!data?.length){
+  throw new Error('作成したリストを確認できませんでした。');
+}
+
+await window.VocabHistory.append(
+  user.id,
+  'list',
+  key,
+  {name}
+);
     el('createListDialog').close();
     await loadRealData();
     go('list');
