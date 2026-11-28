@@ -857,23 +857,38 @@ function openCreateList(){
 async function saveCreatedList(event){
   event.preventDefault();
   const name=el('createListName').value.trim();
+
   if(!name){alert('リスト名を入力してください。');return}
-  if(Object.values(listNames).some(n=>n===name)){alert('同じ名前のリストがすでにあります。');return}
-  const button=el('createListBtn');if(button.disabled)return;
+  if(Object.values(listNames).some(n=>n===name)){
+    alert('同じ名前のリストがすでにあります。');
+    return;
+  }
+
+  const button=el('createListBtn');
+  if(button.disabled)return;
   button.disabled=true;
+
   try{
     const user=await getSignedInUser();
     const key='custom_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
-const {data,error}=await supabaseClient
-  .from('vocab_lists')
-  .insert({user_id:user.id,list_key:key,name})
-  .select('list_key');
 
-if(error)throw error;
-if(!data?.length){
-  throw new Error('作成したリストを確認できませんでした。');
+    await window.VocabHistory.append(
+      user.id,
+      'list',
+      key,
+      {name}
+    );
+
+    el('createListDialog').close();
+    await loadRealData();
+    go('list');
+
+  }catch(e){
+    showEditError(e);
+  }finally{
+    button.disabled=false;
+  }
 }
-
 await window.VocabHistory.append(
   user.id,
   'list',
@@ -894,25 +909,42 @@ function openRenameList(){
 }
 async function saveRenamedList(event){
   event.preventDefault();
-  const dialog=el('renameListDialog'),key=dialog.dataset.listKey;
+
+  const dialog=el('renameListDialog');
+  const key=dialog.dataset.listKey;
   const name=el('renameListName').value.trim();
+
   if(!key||isBuiltinList(key))return;
   if(!name){alert('リスト名を入力してください。');return}
-  if(Object.entries(listNames).some(([k,n])=>k!==key&&n===name)){alert('同じ名前のリストがすでにあります。');return}
-  const button=el('renameListBtn');if(button.disabled)return;
+
+  if(Object.entries(listNames).some(([k,n])=>k!==key&&n===name)){
+    alert('同じ名前のリストがすでにあります。');
+    return;
+  }
+
+  const button=el('renameListBtn');
+  if(button.disabled)return;
   button.disabled=true;
+
   try{
     const user=await getSignedInUser();
-const {data,error}=await supabaseClient
-  .from('vocab_lists')
-  .update({name})
-  .eq('user_id',user.id)
-  .eq('list_key',key)
-  .select('list_key');
 
-if(error)throw error;
-if(!data?.length){
-  throw new Error('変更対象のリストが見つかりません。');
+    await window.VocabHistory.append(
+      user.id,
+      'list',
+      key,
+      {name}
+    );
+
+    dialog.close();
+    await loadRealData();
+    safeText('selectedListTitle',listNames[key]||key);
+
+  }catch(e){
+    showEditError(e);
+  }finally{
+    button.disabled=false;
+  }
 }
 
 await window.VocabHistory.append(
