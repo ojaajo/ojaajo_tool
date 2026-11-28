@@ -837,10 +837,25 @@ async function deleteCustomList(){
     if(progress.error)throw progress.error;
     const wordsResult=await scope(supabaseClient.from('vocab_words').delete());
     if(wordsResult.error)throw wordsResult.error;
-    const result=await scope(supabaseClient.from('vocab_lists').delete().select('list_key'));
-    if(result.error)throw result.error;
-    if(!result.data?.length)throw new Error('削除対象のリストが見つかりません。');
-    currentList='beginner';
+const result=await scope(
+  supabaseClient
+    .from('vocab_lists')
+    .delete()
+    .select('list_key')
+);
+
+if(result.error)throw result.error;
+if(!result.data?.length){
+  throw new Error('削除対象のリストが見つかりません。');
+}
+
+await window.VocabHistory.append(
+  user.id,
+  'list',
+  key,
+  {},
+  ['name']
+);    currentList='beginner';
     await loadRealData();
     showListIndex();
   }catch(e){showEditError(e)}finally{button.disabled=false}
