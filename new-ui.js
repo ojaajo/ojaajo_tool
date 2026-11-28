@@ -986,10 +986,47 @@ async function submitImport(e){
   if(cloudError)throw cloudError;
   const cloudMap=new Map((cloudRows||[]).map(w=>[w.word,w]));
   const start=(lists[key]||[]).length;
-  for(let i=0;i<fresh.length;i+=100){
-   const batch=fresh.slice(i,i+100).map((w,j)=>({user_id:user.id,list_key:key,word:w.word,meaning:w.meaning,example:w.example,example_meaning:w.example_meaning,page:Math.floor((start+i+j)/80)+1}));
-   const r=await supabaseClient.from('vocab_words').insert(batch).select('word');if(r.error)throw r.error;if(r.data?.length!==batch.length)throw new Error('登録件数が一致しません。');saved+=batch.length;
+for(let i=0;i<fresh.length;i+=100){
+  const batch=fresh.slice(i,i+100).map((w,j)=>({
+    user_id:user.id,
+    list_key:key,
+    word:w.word,
+    meaning:w.meaning,
+    example:w.example,
+    example_meaning:w.example_meaning,
+    page:Math.floor((start+i+j)/80)+1
+  }));
+
+  const r=await supabaseClient
+    .from('vocab_words')
+    .insert(batch)
+    .select('id,word');
+
+  if(r.error)throw r.error;
+  if(r.data?.length!==batch.length){
+    throw new Error('登録件数が一致しません。');
   }
+
+  for(const row of r.data){
+    const imported=batch.find(w=>w.word===row.word);
+
+    await window.VocabHistory.append(
+      user.id,
+      'word',
+      String(row.id),
+      {
+        word:imported.word,
+        meaning:imported.meaning,
+        example:imported.example,
+        example_meaning:imported.example_meaning,
+        list_key:imported.list_key,
+        page:imported.page
+      }
+    );
+  }
+
+  saved+=batch.length;
+}
   for(const w of updates){
    const old=known.get(w.word),cloud=cloudMap.get(w.word);
    // For fill-only, preserve existing meanings and examples.
