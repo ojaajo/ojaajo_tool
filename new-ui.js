@@ -1517,8 +1517,19 @@ const historyRows = await window.VocabHistory.fetchLatest(user.id);
 
 const wordHistory = new Map();
 const progressHistory = new Map();
+const listHistory = new Map();
 
 for (const row of historyRows) {
+    if (row.entity_type === 'list') {
+    if (!listHistory.has(row.entity_key)) {
+      listHistory.set(row.entity_key, {});
+    }
+
+    listHistory.get(row.entity_key)[row.field_name] = {
+      value: row.value,
+      is_deleted: row.is_deleted
+    };
+  }
   if (row.entity_type === 'word') {
     if (!wordHistory.has(row.entity_key)) {
       wordHistory.set(row.entity_key, {});
@@ -1549,8 +1560,18 @@ console.log("Supabase読み込み件数", {
   words: wordRows.length,
   progress: progressRows.length
 });
-for(const row of listRows){listNames[row.list_key]=row.name||row.list_key;lists[row.list_key]=[]}
-for(const w of wordRows){
+for(const row of listRows){
+  const history = listHistory.get(row.list_key) || {};
+  const nameHistory = history.name;
+
+  if(nameHistory?.is_deleted)continue;
+
+  listNames[row.list_key] = nameHistory
+    ? nameHistory.value
+    : (row.name || row.list_key);
+
+  lists[row.list_key] = [];
+}for(const w of wordRows){
   if(!lists[w.list_key])continue;
 
   const history = wordHistory.get(w.id) || {};
