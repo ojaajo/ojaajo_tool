@@ -808,27 +808,44 @@ async function deleteCustomWord(key,word){
 async function deleteCustomList(){
   const key=currentList;
   if(isBuiltinList(key))return;
-  const title=listNames[key]||key,words=lists[key]||[];
+
+  const title=listNames[key]||key;
+  const words=lists[key]||[];
+
   if(!confirm(`自作リスト「${title}」を削除しますか？\n${words.length}語の単語と暗記状況も削除されます。\nこの操作は元に戻せません。`))return;
+
   const typed=prompt(`削除を確定するには、リスト名「${title}」を入力してください。`);
   if(typed===null)return;
-  if(typed!==title){alert('リスト名が一致しないため削除しませんでした。');return}
-  const button=el('deleteListButton');if(button.disabled)return;
+  if(typed!==title){
+    alert('リスト名が一致しないため削除しませんでした。');
+    return;
+  }
+
+  const button=el('deleteListButton');
+  if(button.disabled)return;
   button.disabled=true;
+
   try{
     const user=await getSignedInUser();
-    const scope=q=>q.eq('user_id',user.id).eq('list_key',key);
-    // Explicit child deletion avoids relying on database cascade settings.
-    const progress=await scope(supabaseClient.from('word_progress').delete());
-    if(progress.error)throw progress.error;
-    const wordsResult=await scope(supabaseClient.from('vocab_words').delete());
-    if(wordsResult.error)throw wordsResult.error;
-const result=await scope(
-  supabaseClient
-    .from('vocab_lists')
-    .delete()
-    .select('list_key')
-);
+
+    await window.VocabHistory.append(
+      user.id,
+      'list',
+      key,
+      {},
+      ['name']
+    );
+
+    currentList='beginner';
+    await loadRealData();
+    showListIndex();
+
+  }catch(e){
+    showEditError(e);
+  }finally{
+    button.disabled=false;
+  }
+}
 
 if(result.error)throw result.error;
 if(!result.data?.length){
@@ -1038,16 +1055,6 @@ async function submitImport(e){
   const user=await getSignedInUser();
 if(mode==='new'){
   key='custom_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
-
-  const r=await supabaseClient
-    .from('vocab_lists')
-    .insert({user_id:user.id,list_key:key,name})
-    .select('list_key');
-
-  if(r.error)throw r.error;
-  if(!r.data?.length){
-    throw new Error('リスト作成を確認できませんでした。');
-  }
 
   await window.VocabHistory.append(
     user.id,
