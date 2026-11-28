@@ -982,7 +982,7 @@ async function submitImport(e){
    if(r.error)throw r.error;if(!r.data?.length)throw new Error('リスト作成を確認できませんでした。');created=true;
   }
   // Existing cloud rows can override bundled words.js entries; do not touch word_progress.
-  const {data:cloudRows,error:cloudError}=await supabaseClient.from('vocab_words').select('word,meaning,example,example_meaning').eq('user_id',user.id).eq('list_key',key).range(0,9999);
+  const {data:cloudRows,error:cloudError}=await supabaseClient.from('vocab_words').select('id,word,meaning,example,example_meaning').eq('user_id',user.id).eq('list_key',key).range(0,9999);
   if(cloudError)throw cloudError;
   const cloudMap=new Map((cloudRows||[]).map(w=>[w.word,w]));
   const start=(lists[key]||[]).length;
@@ -1027,14 +1027,68 @@ for(let i=0;i<fresh.length;i+=100){
 
   saved+=batch.length;
 }
-  for(const w of updates){
-   const old=known.get(w.word),cloud=cloudMap.get(w.word);
-   // For fill-only, preserve existing meanings and examples.
-   const data=policy==='overwrite'?{meaning:w.meaning,example:w.example,example_meaning:w.example_meaning}:{meaning:cloud?.meaning||old.ja,example:cloud?.example||old.ex||w.example,example_meaning:cloud?.example_meaning||old.exja||w.example_meaning};
-   if(cloud){const r=await supabaseClient.from('vocab_words').update(data).eq('user_id',user.id).eq('list_key',key).eq('word',w.word).select('word');if(r.error)throw r.error;if(r.data?.length!==1)throw new Error(w.word+' の更新を確認できません。')}
-   else{const r=await supabaseClient.from('vocab_words').insert({user_id:user.id,list_key:key,word:w.word,...data,page:old.page||Math.floor((lists[key]||[]).indexOf(old)/80)+1}).select('word');if(r.error)throw r.error;if(r.data?.length!==1)throw new Error(w.word+' の登録を確認できません。')}
-   changed++;
+for(const w of updates){
+  const old=known.get(w.word);
+  const cloud=cloudMap.get(w.word);
+
+  const data=policy==='overwrite'
+    ? {
+        meaning:w.meaning,
+        example:w.example,
+        example_meaning:w.example_meaning
+      }
+    : {
+        meaning:cloud?.meaning||old.ja,
+        example:cloud?.example||old.ex||w.example,
+        example_meaning:cloud?.example_meaning||old.exja||w.example_meaning
+      };
+
+  let rowId;
+
+  if(cloud){
+    const r=await supabaseClient
+      .from('vocab_words')
+      .update(data)
+      .eq('user_id',user.id)
+      .eq('list_key',key)
+      .eq('word',w.word)
+      .select('id');
+
+    if(r.error)throw r.error;
+    if(r.data?.length!==1){
+      throw new Error(w.word+' の更新を確認できません。');
+    }
+
+    rowId=r.data[0].id;
+  }else{
+    const r=await supabaseClient
+      .from('vocab_words')
+      .insert({
+        user_id:user.id,
+        list_key:key,
+        word:w.word,
+        ...data,
+        page:old.page||Math.floor((lists[key]||[]).indexOf(old)/80)+1
+      })
+      .select('id');
+
+    if(r.error)throw r.error;
+    if(r.data?.length!==1){
+      throw new Error(w.word+' の登録を確認できません。');
+    }
+
+    rowId=r.data[0].id;
   }
+
+  await window.VocabHistory.append(
+    user.id,
+    'word',
+    String(rowId),
+    data
+  );
+
+  changed++;
+}
   el('importDialog').close();await loadRealData();alert(`登録 ${saved}語・更新 ${changed}語。暗記状況は維持しました。`);
  }catch(err){showEditError(new Error(err.message+(created||saved||changed?'（途中まで反映されている可能性があります。再試行前に確認してください）':'')));await loadRealData()}
  finally{btn.disabled=false}
