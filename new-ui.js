@@ -1580,146 +1580,170 @@ function mapStatus(s){
   ) return 'unknown';
 
   return 'unseen';
-}async function loadRealData(){if(typeof supabaseClient==='undefined'){safeText('cloudStatusText','接続できません');return}try{const {data:auth,error:authErr}=await supabaseClient.auth.getUser();if(authErr)throw authErr;const user=auth?.user;safeText('cloudStatusText',user?'ログイン中：'+user.email:'未ログイン');safeText('cloudStatusBadge',user?'接続中':'未接続');lists={};listNames={};for(const [key,name,variable] of names){const builtin={beginner:typeof beginnerWords!=='undefined'?beginnerWords:[],intermediate:typeof intermediateWords!=='undefined'?intermediateWords:[],advanced:typeof advancedWords!=='undefined'?advancedWords:[],expressionup:typeof expressionUpWords!=='undefined'?expressionUpWords:[]};const source=builtin[key];lists[key]=(Array.isArray(source)?source:[]).map(w=>{const parsed=splitLegacyExample(w.meaning,w.example);return {ko:w.word,ja:parsed.meaning,ex:parsed.example,exja:w.example_meaning||'',status:'unseen',known:false,page:w.page}});listNames[key]=name}if(user){
-const { data: listRows, error: listError } = await supabaseClient
-  .from("vocab_lists")
-  .select("list_key,name")
-  .eq("user_id", user.id);
+}async function loadRealData(){
+  if(typeof supabaseClient==='undefined'){
+    safeText('cloudStatusText','接続できません');
+    return;
+  }
 
-if (listError) throw listError;
-const historyRows = await window.VocabHistory.fetchLatest(user.id);
+  try{
+    const {data:auth,error:authErr}=await supabaseClient.auth.getUser();
+    if(authErr)throw authErr;
 
-const wordHistory = new Map();
-const progressHistory = new Map();
-const listHistory = new Map();
+    const user=auth?.user;
 
-for (const row of historyRows) {
-    if (row.entity_type === 'list') {
-    if (!listHistory.has(row.entity_key)) {
-      listHistory.set(row.entity_key, {});
-    }
+    safeText('cloudStatusText',user?'ログイン中：'+user.email:'未ログイン');
+    safeText('cloudStatusBadge',user?'接続中':'未接続');
 
-    listHistory.get(row.entity_key)[row.field_name] = {
-      value: row.value,
-      is_deleted: row.is_deleted
+    lists={};
+    listNames={};
+
+    const builtin={
+      beginner:typeof beginnerWords!=='undefined'?beginnerWords:[],
+      intermediate:typeof intermediateWords!=='undefined'?intermediateWords:[],
+      advanced:typeof advancedWords!=='undefined'?advancedWords:[],
+      expressionup:typeof expressionUpWords!=='undefined'?expressionUpWords:[]
     };
-  }
-  if (row.entity_type === 'word') {
-    if (!wordHistory.has(row.entity_key)) {
-      wordHistory.set(row.entity_key, {});
+
+    for(const [key,name] of names){
+      const source=builtin[key];
+
+      lists[key]=(Array.isArray(source)?source:[]).map(w=>{
+        const parsed=splitLegacyExample(w.meaning,w.example);
+
+        return {
+          ko:w.word,
+          ja:parsed.meaning,
+          ex:parsed.example,
+          exja:w.example_meaning||'',
+          status:'unseen',
+          known:false,
+          page:w.page
+        };
+      });
+
+      listNames[key]=name;
     }
 
-    wordHistory.get(row.entity_key)[row.field_name] =
-      row.is_deleted ? null : row.value;
-  }
+    if(user){
+      const historyRows=await window.VocabHistory.fetchLatest(user.id);
 
-  if (row.entity_type === 'progress' && row.field_name === 'status') {
-    try {
-      const [listKey, word] = JSON.parse(row.entity_key);
-      progressHistory.set(
-        listKey + '\u0000' + word,
-        row.is_deleted ? 'unseen' : mapStatus(row.value)
-      );
-    } catch (error) {
-      console.warn('暗記履歴の読み込み失敗', row, error);
+      const wordHistory=new Map();
+      const progressHistory=new Map();
+      const listHistory=new Map();
+
+      for(const row of historyRows){
+        if(row.entity_type==='list'){
+          if(!listHistory.has(row.entity_key)){
+            listHistory.set(row.entity_key,{});
+          }
+
+          listHistory.get(row.entity_key)[row.field_name]={
+            value:row.value,
+            is_deleted:row.is_deleted
+          };
+        }
+
+        if(row.entity_type==='word'){
+          if(!wordHistory.has(row.entity_key)){
+            wordHistory.set(row.entity_key,{});
+          }
+
+          wordHistory.get(row.entity_key)[row.field_name]=
+            row.is_deleted?null:row.value;
+        }
+
+        if(row.entity_type==='progress'&&row.field_name==='status'){
+          try{
+            const [listKey,word]=JSON.parse(row.entity_key);
+
+            progressHistory.set(
+              listKey+'\u0000'+word,
+              row.is_deleted?'unseen':mapStatus(row.value)
+            );
+          }catch(error){
+            console.warn('暗記履歴の読み込み失敗',row,error);
+          }
+        }
+      }
+
+      // リストは履歴テーブルだけから復元
+      for(const [key,history] of listHistory){
+        const nameHistory=history.name;
+
+        if(!nameHistory||nameHistory.is_deleted)continue;
+
+        const name=nameHistory.value;
+        if(!name)continue;
+
+        listNames[key]=name;
+        lists[key]=[];
+      }
+
+      // 単語も履歴テーブルだけから復元
+      for(const [id,history] of wordHistory){
+        if(
+          Object.hasOwn(history,'word')&&
+          history.word===null
+        )continue;
+
+        const word=history.word;
+        const listKey=history.list_key;
+
+        if(!word||!listKey||!lists[listKey])continue;
+
+        const parsed=splitLegacyExample(
+          history.meaning,
+          history.example
+        );
+
+        const existing=isBuiltinList(listKey)
+          ? lists[listKey].find(item=>item.ko===word)
+          : null;
+
+        if(existing){
+          existing.id=id;
+          existing.ko=word;
+          existing.ja=parsed.meaning;
+          existing.ex=parsed.example;
+          existing.exja=history.example_meaning||'';
+        }else{
+          lists[listKey].push({
+            id,
+            ko:word,
+            ja:parsed.meaning,
+            ex:parsed.example,
+            exja:history.example_meaning||'',
+            status:'unseen',
+            known:false,
+            page:history.page
+          });
+        }
+      }
+
+      // 暗記状況を復元
+      for(const [key,words] of Object.entries(lists)){
+        for(const w of words){
+          const progressKey=key+'\u0000'+w.ko;
+
+          w.status=progressHistory.get(progressKey)||'unseen';
+          w.known=w.status==='known';
+        }
+      }
     }
-  }
-}
 
+    updateHomeStats();
+    populateExportLists();
+    renderListIndex();
+    renderCardLists();
 
-const listRowMap = new Map(
-  listRows.map(row => [row.list_key, row])
-);
+    if(!el('listWordsView').hidden)renderWords();
 
-const allListKeys = new Set([
-  ...listRowMap.keys(),
-  ...listHistory.keys()
-]);
+    restoreInitialView();
 
-for(const key of allListKeys){
-  const row = listRowMap.get(key);
-  const history = listHistory.get(key) || {};
-  const nameHistory = history.name;
-
-  if(nameHistory?.is_deleted)continue;
-
-  const name = nameHistory
-    ? nameHistory.value
-    : (row?.name || key);
-
-  if(!name)continue;
-
-  listNames[key] = name;
-  lists[key] = [];
-}
-const allWordIds = new Set(wordHistory.keys());
-
-const wordRowMap = new Map();
-
-for(const id of allWordIds){
-  const history = wordHistory.get(id) || {};
-  const old = wordRowMap.get(id) || {};
-
-  // 単語自体が削除されている場合は復元しない
-  if(
-    Object.hasOwn(history, 'word') &&
-    history.word === null
-  )continue;
-
-  const word = Object.hasOwn(history, 'word')
-    ? history.word
-    : old.word;
-
-  const listKey = history.list_key ?? old.list_key;
-
-  if(!word || !listKey || !lists[listKey])continue;
-
-  const meaning = Object.hasOwn(history, 'meaning')
-    ? history.meaning
-    : old.meaning;
-
-  const example = Object.hasOwn(history, 'example')
-    ? history.example
-    : old.example;
-
-  const exampleMeaning = Object.hasOwn(history, 'example_meaning')
-    ? history.example_meaning
-    : old.example_meaning;
-
-  const parsed = splitLegacyExample(meaning, example);
-
-const existing = isBuiltinList(listKey)
-  ? lists[listKey].find(item => item.ko === word)
-  : null;
-
-  if(existing){
-    existing.id = id;
-    existing.ko = word;
-    existing.ja = parsed.meaning;
-    existing.ex = parsed.example;
-    existing.exja = exampleMeaning || '';
-  }else{
-    lists[listKey].push({
-      id,
-      ko: word,
-      ja: parsed.meaning,
-      ex: parsed.example,
-      exja: exampleMeaning || '',
-      status: 'unseen',
-      known: false,
-      page: history.page ?? old.page
-    });
-  }
-}
-
-
-for(const [key, words] of Object.entries(lists)){
-  for(const w of words){
-    const progressKey = key + '\u0000' + w.ko;
-
-  w.status = progressHistory.get(progressKey) || 'unseen';
-
-    w.known = w.status === 'known';
+  }catch(e){
+    console.error('新UI読込失敗',e);
+    safeText('cloudStatusText','読み込みエラー：'+e.message);
   }
 }
 }updateHomeStats();populateExportLists();renderListIndex();renderCardLists();if(!el('listWordsView').hidden)renderWords();restoreInitialView()}catch(e){console.error('新UI読込失敗',e);safeText('cloudStatusText','読み込みエラー：'+e.message)}}
