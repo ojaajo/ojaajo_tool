@@ -1594,11 +1594,7 @@ for (const row of historyRows) {
   }
 }
 
-console.log("Supabase読み込み件数", {
-  lists: listRows.length,
-  words: wordRows.length,
-  progress: progressRows.length
-});
+
 const listRowMap = new Map(
   listRows.map(row => [row.list_key, row])
 );
@@ -1683,20 +1679,13 @@ const existing = isBuiltinList(listKey)
     });
   }
 }
-const progress = new Map(
-  progressRows.map(w => [
-    w.list_key + '\u0000' + w.word,
-    mapStatus(w.status)
-  ])
-);
+
 
 for(const [key, words] of Object.entries(lists)){
   for(const w of words){
     const progressKey = key + '\u0000' + w.ko;
 
-    w.status = progressHistory.has(progressKey)
-      ? progressHistory.get(progressKey)
-      : (progress.get(progressKey) || 'unseen');
+  w.status = progressHistory.get(progressKey) || 'unseen';
 
     w.known = w.status === 'known';
   }
