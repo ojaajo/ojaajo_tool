@@ -1335,7 +1335,33 @@ const results = await Promise.all([
 if (results[0].error) {
   throw results[0].error;
 }
+const historyRows = await window.VocabHistory.fetchLatest(user.id);
 
+const wordHistory = new Map();
+const progressHistory = new Map();
+
+for (const row of historyRows) {
+  if (row.entity_type === 'word') {
+    if (!wordHistory.has(row.entity_key)) {
+      wordHistory.set(row.entity_key, {});
+    }
+
+    wordHistory.get(row.entity_key)[row.field_name] =
+      row.is_deleted ? null : row.value;
+  }
+
+  if (row.entity_type === 'progress' && row.field_name === 'status') {
+    try {
+      const [listKey, word] = JSON.parse(row.entity_key);
+      progressHistory.set(
+        listKey + '\u0000' + word,
+        row.is_deleted ? 'unseen' : mapStatus(row.value)
+      );
+    } catch (error) {
+      console.warn('暗記履歴の読み込み失敗', row, error);
+    }
+  }
+}
 const listRows = results[0].data || [];
 const wordRows = results[1];
 const progressRows = results[2];
@@ -1345,7 +1371,42 @@ console.log("Supabase読み込み件数", {
   words: wordRows.length,
   progress: progressRows.length
 });
-for(const row of listRows){listNames[row.list_key]=row.name||row.list_key;lists[row.list_key]=[]}for(const w of wordRows){if(!lists[w.list_key])continue;const parsed=splitLegacyExample(w.meaning,w.example);const existing=isBuiltinList(w.list_key)?lists[w.list_key].find(item=>item.ko===w.word):null;
+for(const row of listRows){listNames[row.list_key]=row.name||row.list_key;lists[row.list_key]=[]}
+for(const w of wordRows){
+  if(!lists[w.list_key])continue;
+
+  const history = wordHistory.get(w.id) || {};
+
+  const word = history.word ?? w.word;
+  const meaning = history.meaning ?? w.meaning;
+  const example = history.example ?? w.example;
+  const exampleMeaning = history.example_meaning ?? w.example_meaning;
+
+  const parsed = splitLegacyExample(meaning, example);
+  const existing = isBuiltinList(w.list_key)
+    ? lists[w.list_key].find(item => item.ko === w.word)
+    : null;
+
+  if(existing){
+    existing.id = w.id;
+    existing.ko = word;
+    existing.ja = parsed.meaning;
+    existing.ex = parsed.example;
+    existing.exja = exampleMeaning || '';
+  }else{
+    lists[w.list_key].push({
+      id: w.id,
+      ko: word,
+      ja: parsed.meaning,
+      ex: parsed.example,
+      exja: exampleMeaning || '',
+      status: 'unseen',
+      known: false,
+      page: history.page ?? w.page
+    });
+  }
+}
+  const existing=isBuiltinList(w.list_key)?lists[w.list_key].find(item=>item.ko===w.word):null;
   if(existing){
   existing.id=w.id;
   existing.ja=parsed.meaning;
@@ -1362,7 +1423,25 @@ for(const row of listRows){listNames[row.list_key]=row.name||row.list_key;lists[
     known:false,
     page:w.page
   });
-}}const progress=new Map(progressRows.map(w=>[w.list_key+'\u0000'+w.word,mapStatus(w.status)]));for(const [key,words] of Object.entries(lists))for(const w of words){w.status=progress.get(key+'\u0000'+w.ko)||'unseen';w.known=w.status==='known'}}updateHomeStats();populateExportLists();renderListIndex();renderCardLists();if(!el('listWordsView').hidden)renderWords();restoreInitialView()}catch(e){console.error('新UI読込失敗',e);safeText('cloudStatusText','読み込みエラー：'+e.message)}}
+}}const progress = new Map(
+  progressRows.map(w => [
+    w.list_key + '\u0000' + w.word,
+    mapStatus(w.status)
+  ])
+);
+
+for(const [key, words] of Object.entries(lists)){
+  for(const w of words){
+    const progressKey = key + '\u0000' + w.ko;
+
+    w.status = progressHistory.has(progressKey)
+      ? progressHistory.get(progressKey)
+      : (progress.get(progressKey) || 'unseen');
+
+    w.known = w.status === 'known';
+  }
+}
+}updateHomeStats();populateExportLists();renderListIndex();renderCardLists();if(!el('listWordsView').hidden)renderWords();restoreInitialView()}catch(e){console.error('新UI読込失敗',e);safeText('cloudStatusText','読み込みエラー：'+e.message)}}
 // Prevent prototype forms from submitting data until persistence is implemented.
 
 document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();go(b.dataset.page)}));
