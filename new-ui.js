@@ -464,32 +464,15 @@ function syncNavigatorVisibility(){
 }
 // Shared persistence for list and card learning; use the legacy database values.
 async function persistWordStatus(listKey,w,next){
-  if(typeof supabaseClient==='undefined')throw new Error('クラウドに接続できません。');
-
-  const {data:{user},error:authError}=await supabaseClient.auth.getUser();
-  if(authError||!user)throw new Error('暗記状況の保存にはログインが必要です。');
-
-  const scope=query=>query.eq('user_id',user.id).eq('list_key',listKey).eq('word',w.ko);
-  const {data:existing,error:readError}=await scope(supabaseClient.from('word_progress').select('status'));
-  if(readError)throw readError;
-
-  const value=next==='known'?'暗記済':next==='unknown'?'未暗記':null;
-  let result;
-
-  if(value===null){
-    result=await scope(supabaseClient.from('word_progress').delete());
-  }else if(existing?.length){
-    result=await scope(supabaseClient.from('word_progress').update({status:value}));
-  }else{
-    result=await supabaseClient.from('word_progress').insert({
-      user_id:user.id,
-      list_key:listKey,
-      word:w.ko,
-      status:value
-    });
+  if(typeof supabaseClient==='undefined'){
+    throw new Error('クラウドに接続できません。');
   }
 
-  if(result.error)throw result.error;
+  const {data:{user},error:authError}=await supabaseClient.auth.getUser();
+
+  if(authError||!user){
+    throw new Error('暗記状況の保存にはログインが必要です。');
+  }
 
   await window.VocabHistory.append(
     user.id,
@@ -508,7 +491,10 @@ async function persistWordStatus(listKey,w,next){
 
   if(currentList===listKey){
     const words=activeWords();
-    safeText('selectedListSummary',`${words.length}語 ・ 暗記済み ${words.filter(x=>x.known).length}語`);
+    safeText(
+      'selectedListSummary',
+      `${words.length}語 ・ 暗記済み ${words.filter(x=>x.known).length}語`
+    );
   }
 }
 async function cycleWordStatus(w,button){
