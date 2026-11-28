@@ -1014,160 +1014,165 @@ function exportWordList(){
  const url=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));
  const link=document.createElement('a');link.href=url;link.download=(listNames[key]||key).replace(/[\\/:*?"<>|]/g,'_')+'.txt';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-function populateExportLists(){const select=el('exportListSelect');if(!select)return;const value=select.value;select.replaceChildren();for(const key of Object.keys(lists)){const option=document.createElement('option');option.value=key;option.textContent=listNames[key]||key;select.append(option)}select.value=Object.hasOwn(lists,value)?value:currentList}
+function populateExportLists(){const select=el('exportListSelect');if(!select)return;const value=select.value;select.replaceChildren();for(const key of Object.keys(lists)){const option=document.createElement('option');option.value=key;option.textContent=listNames[key]||key;select.append(option)}select.value=Object.hasOwn(lists,value)?value:
 async function submitImport(e){
- e.preventDefault();const btn=el('doImport');if(btn.disabled)return;
- const mode=el('importMode').value,name=el('newListName').value.trim();let key=el('importTargetList').value;
- if(mode==='new'&&(!name||Object.values(listNames).includes(name))){alert('新しいリスト名を入力してください（既存名は不可）。');return}
- if(mode==='existing'&&!Object.hasOwn(lists,key)){alert('登録先を選択してください。');return}
- let parsed;try{parsed=parseImport(el('importText').value)}catch(err){alert(err.message);return}
- if(!parsed.length){alert('単語データがありません。');return}
- const policy=el('importDuplicatePolicy')?.value||'skip';
- const known=new Map(mode==='existing'?(lists[key]||[]).map(w=>[w.ko,w]):[]);
- const fresh=parsed.filter(w=>!known.has(w.word));
- const duplicates=parsed.filter(w=>known.has(w.word));
- const updates=policy==='skip'?[]:duplicates.filter(w=>policy==='overwrite'||((!known.get(w.word).ex&&w.example)||(!known.get(w.word).exja&&w.example_meaning)));
- if(!fresh.length&&!updates.length){alert('更新対象がありません。重複単語の扱いを確認してください。');return}
- const summary=`新規 ${fresh.length}語 / 更新 ${updates.length}語 / スキップ ${duplicates.length-updates.length}語。暗記状況は変更しません。実行しますか？`;
- if(!confirm(summary))return;
- btn.disabled=true;let saved=0,changed=0,created=false;
- try{
-  const user=await getSignedInUser();
-if(mode==='new'){
-  key='custom_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
+  e.preventDefault();
 
-  await window.VocabHistory.append(
-    user.id,
-    'list',
-    key,
-    {name}
-  );
+  const btn=el('doImport');
+  if(btn.disabled)return;
 
-  created=true;
-}
-  // Existing cloud rows can override bundled words.js entries; do not touch word_progress.
-  const {data:cloudRows,error:cloudError}=await supabaseClient.from('vocab_words').select('id,word,meaning,example,example_meaning').eq('user_id',user.id).eq('list_key',key).range(0,9999);
-  if(cloudError)throw cloudError;
-  const cloudMap=new Map((cloudRows||[]).map(w=>[w.word,w]));
-  const start=(lists[key]||[]).length;
-for(let i=0;i<fresh.length;i+=100){
-  const batch=fresh.slice(i,i+100).map((w,j)=>({
-    user_id:user.id,
-    list_key:key,
-    word:w.word,
-    meaning:w.meaning,
-    example:w.example,
-    example_meaning:w.example_meaning,
-    page:Math.floor((start+i+j)/80)+1
-  }));
+  const mode=el('importMode').value;
+  const name=el('newListName').value.trim();
+  let key=el('importTargetList').value;
 
-  const r=await supabaseClient
-    .from('vocab_words')
-    .insert(batch)
-    .select('id,word');
-
-  if(r.error)throw r.error;
-  if(r.data?.length!==batch.length){
-    throw new Error('登録件数が一致しません。');
+  if(mode==='new'&&(!name||Object.values(listNames).includes(name))){
+    alert('新しいリスト名を入力してください（既存名は不可）。');
+    return;
   }
 
-  for(const row of r.data){
-    const imported=batch.find(w=>w.word===row.word);
+  if(mode==='existing'&&!Object.hasOwn(lists,key)){
+    alert('登録先を選択してください。');
+    return;
+  }
 
-    await window.VocabHistory.append(
-      user.id,
-      'word',
-      String(row.id),
-      {
-        word:imported.word,
-        meaning:imported.meaning,
-        example:imported.example,
-        example_meaning:imported.example_meaning,
-        list_key:key,
-        page:imported.page
+  let parsed;
+  try{
+    parsed=parseImport(el('importText').value);
+  }catch(err){
+    alert(err.message);
+    return;
+  }
+
+  if(!parsed.length){
+    alert('単語データがありません。');
+    return;
+  }
+
+  const policy=el('importDuplicatePolicy')?.value||'skip';
+  const known=new Map(
+    mode==='existing'
+      ? (lists[key]||[]).map(w=>[w.ko,w])
+      : []
+  );
+
+  const fresh=parsed.filter(w=>!known.has(w.word));
+  const duplicates=parsed.filter(w=>known.has(w.word));
+
+  const updates=policy==='skip'
+    ? []
+    : duplicates.filter(w=>
+        policy==='overwrite'||
+        ((!known.get(w.word).ex&&w.example)||
+         (!known.get(w.word).exja&&w.example_meaning))
+      );
+
+  if(!fresh.length&&!updates.length){
+    alert('更新対象がありません。重複単語の扱いを確認してください。');
+    return;
+  }
+
+  const summary=
+    `新規 ${fresh.length}語 / 更新 ${updates.length}語 / スキップ ${duplicates.length-updates.length}語。暗記状況は変更しません。実行しますか？`;
+
+  if(!confirm(summary))return;
+
+  btn.disabled=true;
+
+  let saved=0;
+  let changed=0;
+  let created=false;
+
+  try{
+    const user=await getSignedInUser();
+
+    if(mode==='new'){
+      key='custom_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
+
+      await window.VocabHistory.append(
+        user.id,
+        'list',
+        key,
+        {name}
+      );
+
+      created=true;
+    }
+
+    const start=(lists[key]||[]).length;
+
+    for(let i=0;i<fresh.length;i++){
+      const w=fresh[i];
+      const page=Math.floor((start+i)/80)+1;
+
+      const id=crypto.randomUUID();
+
+      await window.VocabHistory.append(
+        user.id,
+        'word',
+        String(id),
+        {
+          word:w.word,
+          meaning:w.meaning,
+          example:w.example,
+          example_meaning:w.example_meaning,
+          list_key:key,
+          page,
+          sort_order:start+i
+        }
+      );
+
+      saved++;
+    }
+
+    for(const w of updates){
+      const old=known.get(w.word);
+
+      if(!old?.id){
+        throw new Error(w.word+' の単語IDが見つかりません。');
       }
+
+      const data=policy==='overwrite'
+        ? {
+            meaning:w.meaning,
+            example:w.example,
+            example_meaning:w.example_meaning
+          }
+        : {
+            meaning:old.ja,
+            example:old.ex||w.example,
+            example_meaning:old.exja||w.example_meaning
+          };
+
+      await window.VocabHistory.append(
+        user.id,
+        'word',
+        String(old.id),
+        data
+      );
+
+      changed++;
+    }
+
+    el('importDialog').close();
+    await loadRealData();
+
+    alert(`登録 ${saved}語・更新 ${changed}語。暗記状況は維持しました。`);
+
+  }catch(err){
+    showEditError(
+      new Error(
+        err.message+
+        (created||saved||changed
+          ? '（途中まで反映されている可能性があります。再試行前に確認してください）'
+          : '')
+      )
     );
+
+    await loadRealData();
+
+  }finally{
+    btn.disabled=false;
   }
-
-  saved+=batch.length;
-}
-for(const w of updates){
-  const old=known.get(w.word);
-  const cloud=cloudMap.get(w.word);
-
-  const data=policy==='overwrite'
-    ? {
-        meaning:w.meaning,
-        example:w.example,
-        example_meaning:w.example_meaning
-      }
-    : {
-        meaning:cloud?.meaning||old.ja,
-        example:cloud?.example||old.ex||w.example,
-        example_meaning:cloud?.example_meaning||old.exja||w.example_meaning
-      };
-
-  let rowId;
-
-  if(cloud){
-    const r=await supabaseClient
-      .from('vocab_words')
-      .update(data)
-      .eq('user_id',user.id)
-      .eq('list_key',key)
-      .eq('word',w.word)
-      .select('id');
-
-    if(r.error)throw r.error;
-    if(r.data?.length!==1){
-      throw new Error(w.word+' の更新を確認できません。');
-    }
-
-    rowId=r.data[0].id;
-  }else{
-    const r=await supabaseClient
-      .from('vocab_words')
-      .insert({
-        user_id:user.id,
-        list_key:key,
-        word:w.word,
-        ...data,
-        page:old.page||Math.floor((lists[key]||[]).indexOf(old)/80)+1
-      })
-      .select('id');
-
-    if(r.error)throw r.error;
-    if(r.data?.length!==1){
-      throw new Error(w.word+' の登録を確認できません。');
-    }
-
-    rowId=r.data[0].id;
-  }
-
-  await window.VocabHistory.append(
-    user.id,
-    'word',
-    String(rowId),
-    data
-  );
-
-  changed++;
-}
-  el('importDialog').close();await loadRealData();alert(`登録 ${saved}語・更新 ${changed}語。暗記状況は維持しました。`);
- }catch(err){showEditError(new Error(err.message+(created||saved||changed?'（途中まで反映されている可能性があります。再試行前に確認してください）':'')));await loadRealData()}
- finally{btn.disabled=false}
-}
-
-function openAdd(){
-  const keys=editableListKeys(),dialog=el('editDialog'),target=el('wordTargetList');
-  if(!dialog||!target)return;
-  if(!keys.length){alert('追加できる自作リストがありません。先に新しいリストを作成してください。');return}
-  target.replaceChildren();
-  for(const key of keys){const option=document.createElement('option');option.value=key;option.textContent=listNames[key]||key;target.append(option)}
-  target.value=keys.includes(currentList)?currentList:keys[0];
-  safeText('dialogTitle','単語を追加');
-  for(const id of ['editKo','editJa','editEx','editExJa'])el(id).value='';
-  dialog.showModal();
 }
 async function submitNewWord(event){
   event.preventDefault();
