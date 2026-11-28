@@ -1430,24 +1430,7 @@ for(const w of wordRows){
     });
   }
 }
-  const existing=isBuiltinList(w.list_key)?lists[w.list_key].find(item=>item.ko===w.word):null;
-  if(existing){
-  existing.id=w.id;
-  existing.ja=parsed.meaning;
-  existing.ex=parsed.example;
-  existing.exja=w.example_meaning||'';
-}else{
-  lists[w.list_key].push({
-    id:w.id,
-    ko:w.word,
-    ja:parsed.meaning,
-    ex:parsed.example,
-    exja:w.example_meaning||'',
-    status:'unseen',
-    known:false,
-    page:w.page
-  });
-}}const progress = new Map(
+const progress = new Map(
   progressRows.map(w => [
     w.list_key + '\u0000' + w.word,
     mapStatus(w.status)
