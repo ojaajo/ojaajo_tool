@@ -1018,11 +1018,28 @@ async function submitImport(e){
  btn.disabled=true;let saved=0,changed=0,created=false;
  try{
   const user=await getSignedInUser();
-  if(mode==='new'){
-   key='custom_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
-   const r=await supabaseClient.from('vocab_lists').insert({user_id:user.id,list_key:key,name}).select('list_key');
-   if(r.error)throw r.error;if(!r.data?.length)throw new Error('リスト作成を確認できませんでした。');created=true;
+if(mode==='new'){
+  key='custom_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
+
+  const r=await supabaseClient
+    .from('vocab_lists')
+    .insert({user_id:user.id,list_key:key,name})
+    .select('list_key');
+
+  if(r.error)throw r.error;
+  if(!r.data?.length){
+    throw new Error('リスト作成を確認できませんでした。');
   }
+
+  await window.VocabHistory.append(
+    user.id,
+    'list',
+    key,
+    {name}
+  );
+
+  created=true;
+}
   // Existing cloud rows can override bundled words.js entries; do not touch word_progress.
   const {data:cloudRows,error:cloudError}=await supabaseClient.from('vocab_words').select('id,word,meaning,example,example_meaning').eq('user_id',user.id).eq('list_key',key).range(0,9999);
   if(cloudError)throw cloudError;
@@ -1061,7 +1078,7 @@ for(let i=0;i<fresh.length;i+=100){
         meaning:imported.meaning,
         example:imported.example,
         example_meaning:imported.example_meaning,
-        list_key:imported.list_key,
+        list_key:key,
         page:imported.page
       }
     );
