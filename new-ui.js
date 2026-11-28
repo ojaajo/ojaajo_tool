@@ -675,15 +675,53 @@ async function openWordEditor(w){
     try{
       const user=await getSignedInUser();
       let result;
-      if(isBuiltinList(listKey)){
-        const {data:found,error:readError}=await supabaseClient.from('vocab_words').select('word').eq('user_id',user.id).eq('list_key',listKey).eq('word',original).limit(1);
-        if(readError)throw readError;
-        if(found?.length)result=await supabaseClient.from('vocab_words').update({meaning:ja,example:ex,example_meaning:exja}).eq('user_id',user.id).eq('list_key',listKey).eq('word',original).select('word');
-        else result=await supabaseClient.from('vocab_words').insert({user_id:user.id,list_key:listKey,word:original,meaning:ja,example:ex,example_meaning:exja,page:Math.max(1,Math.ceil((lists[listKey]||[]).findIndex(item=>item.ko===original)/80)+1)}).select('word');
-      }else result=await supabaseClient.from('vocab_words').update({word:ko,meaning:ja,example:ex,example_meaning:exja}).eq('user_id',user.id).eq('list_key',listKey).eq('word',original).select('word');
-      if(result.error)throw result.error;
-      if(!result.data?.length)throw new Error('編集対象が見つかりません。');
-      dialog.close();await loadRealData();
+    if(isBuiltinList(listKey)){
+      const {data:found,error:readError}=await supabaseClient.from('vocab_words').select('id').eq('user_id',user.id).eq('list_key',listKey).eq('word',original).limit(1);
+      if(readError)throw readError;
+    
+      if(found?.length){
+        result=await supabaseClient.from('vocab_words').update({
+          meaning:ja,
+          example:ex,
+          example_meaning:exja
+        }).eq('user_id',user.id).eq('list_key',listKey).eq('word',original).select('id');
+      }else{
+        result=await supabaseClient.from('vocab_words').insert({
+          user_id:user.id,
+          list_key:listKey,
+          word:original,
+          meaning:ja,
+          example:ex,
+          example_meaning:exja,
+          page:Math.max(1,Math.ceil((lists[listKey]||[]).findIndex(item=>item.ko===original)/80)+1)
+        }).select('id');
+      }
+    }else{
+      result=await supabaseClient.from('vocab_words').update({
+        word:ko,
+        meaning:ja,
+        example:ex,
+        example_meaning:exja
+      }).eq('user_id',user.id).eq('list_key',listKey).eq('word',original).select('id');
+    }
+    
+    if(result.error)throw result.error;
+    if(!result.data?.length)throw new Error('編集対象が見つかりません。');
+    
+    await window.VocabHistory.append(
+      user.id,
+      'word',
+      String(result.data[0].id),
+      {
+        word:ko,
+        meaning:ja,
+        example:ex,
+        example_meaning:exja
+      }
+    );
+    
+    dialog.close();
+    await loadRealData();
     }catch(e){showEditError(e)}finally{button.disabled=false}
   };
 }
