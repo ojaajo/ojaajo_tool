@@ -1417,11 +1417,21 @@ for(const w of wordRows){
 
   const history = wordHistory.get(w.id) || {};
 
-  const word = history.word ?? w.word;
-  const meaning = history.meaning ?? w.meaning;
-  const example = history.example ?? w.example;
-  const exampleMeaning = history.example_meaning ?? w.example_meaning;
+  const word = Object.hasOwn(history, 'word')
+    ? history.word
+    : w.word;
 
+  const meaning = Object.hasOwn(history, 'meaning')
+    ? history.meaning
+    : w.meaning;
+
+  const example = Object.hasOwn(history, 'example')
+    ? history.example
+    : w.example;
+
+  const exampleMeaning = Object.hasOwn(history, 'example_meaning')
+    ? history.example_meaning
+    : w.example_meaning;
   const parsed = splitLegacyExample(meaning, example);
   const existing = isBuiltinList(w.list_key)
     ? lists[w.list_key].find(item => item.ko === w.word)
