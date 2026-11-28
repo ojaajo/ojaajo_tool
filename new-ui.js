@@ -981,11 +981,35 @@ async function submitNewWord(event){
   try{
     const user=await getSignedInUser();
     const page=Math.max(1,Math.ceil(((lists[key]||[]).length+1)/WORDS_PER_PAGE));
-    const {data,error}=await supabaseClient.from('vocab_words')
-      .insert({user_id:user.id,list_key:key,word:ko,meaning:ja,example:ex,example_meaning:exja,page})
-      .select('word');
-    if(error)throw error;
-    if(!data?.length)throw new Error('追加した単語を確認できませんでした。');
+const {data,error}=await supabaseClient.from('vocab_words')
+  .insert({
+    user_id:user.id,
+    list_key:key,
+    word:ko,
+    meaning:ja,
+    example:ex,
+    example_meaning:exja,
+    page
+  })
+  .select('id,sort_order');
+
+if(error)throw error;
+if(!data?.length)throw new Error('追加した単語を確認できませんでした。');
+
+await window.VocabHistory.append(
+  user.id,
+  'word',
+  String(data[0].id),
+  {
+    word:ko,
+    meaning:ja,
+    example:ex,
+    example_meaning:exja,
+    list_key:key,
+    page,
+    sort_order:data[0].sort_order
+  }
+);
     el('editDialog').close();
     await loadRealData();
     if(currentList===key&&!el('listWordsView').hidden){refreshPageSelectors();renderWords()}
