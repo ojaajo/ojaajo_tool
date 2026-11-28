@@ -902,10 +902,24 @@ async function saveRenamedList(event){
   button.disabled=true;
   try{
     const user=await getSignedInUser();
-    const {data,error}=await supabaseClient.from('vocab_lists').update({name}).eq('user_id',user.id).eq('list_key',key).select('list_key');
-    if(error)throw error;
-    if(!data?.length)throw new Error('変更対象のリストが見つかりません。');
-    dialog.close();
+const {data,error}=await supabaseClient
+  .from('vocab_lists')
+  .update({name})
+  .eq('user_id',user.id)
+  .eq('list_key',key)
+  .select('list_key');
+
+if(error)throw error;
+if(!data?.length){
+  throw new Error('変更対象のリストが見つかりません。');
+}
+
+await window.VocabHistory.append(
+  user.id,
+  'list',
+  key,
+  {name}
+);    dialog.close();
     await loadRealData();
     safeText('selectedListTitle',listNames[key]||key);
   }catch(e){showEditError(e)}finally{button.disabled=false}
