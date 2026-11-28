@@ -1643,47 +1643,67 @@ for(const key of allListKeys){
 
   listNames[key] = name;
   lists[key] = [];
-}for(const w of wordRows){
-  if(!lists[w.list_key])continue;
+}const allWordIds = new Set([
+  ...wordRows.map(w => String(w.id)),
+  ...wordHistory.keys()
+]);
 
-  const history = wordHistory.get(w.id) || {};
+const wordRowMap = new Map(
+  wordRows.map(w => [String(w.id), w])
+);
+
+for(const id of allWordIds){
+  const history = wordHistory.get(id) || {};
+  const old = wordRowMap.get(id) || {};
+
+  // 単語自体が削除されている場合は復元しない
+  if(
+    Object.hasOwn(history, 'word') &&
+    history.word === null
+  )continue;
 
   const word = Object.hasOwn(history, 'word')
     ? history.word
-    : w.word;
+    : old.word;
+
+  const listKey = history.list_key ?? old.list_key;
+
+  if(!word || !listKey || !lists[listKey])continue;
 
   const meaning = Object.hasOwn(history, 'meaning')
     ? history.meaning
-    : w.meaning;
+    : old.meaning;
 
   const example = Object.hasOwn(history, 'example')
     ? history.example
-    : w.example;
+    : old.example;
 
   const exampleMeaning = Object.hasOwn(history, 'example_meaning')
     ? history.example_meaning
-    : w.example_meaning;
+    : old.example_meaning;
+
   const parsed = splitLegacyExample(meaning, example);
-  const existing = isBuiltinList(w.list_key)
-    ? lists[w.list_key].find(item => item.ko === w.word)
+
+  const existing = isBuiltinList(listKey)
+    ? lists[listKey].find(item => item.ko === old.word)
     : null;
 
   if(existing){
-    existing.id = w.id;
+    existing.id = id;
     existing.ko = word;
     existing.ja = parsed.meaning;
     existing.ex = parsed.example;
     existing.exja = exampleMeaning || '';
   }else{
-    lists[w.list_key].push({
-      id: w.id,
+    lists[listKey].push({
+      id,
       ko: word,
       ja: parsed.meaning,
       ex: parsed.example,
       exja: exampleMeaning || '',
       status: 'unseen',
       known: false,
-      page: history.page ?? w.page
+      page: history.page ?? old.page
     });
   }
 }
