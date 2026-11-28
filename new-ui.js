@@ -1619,17 +1619,30 @@ console.log("Supabase読み込み件数", {
   words: wordRows.length,
   progress: progressRows.length
 });
-for(const row of listRows){
-  const history = listHistory.get(row.list_key) || {};
+const listRowMap = new Map(
+  listRows.map(row => [row.list_key, row])
+);
+
+const allListKeys = new Set([
+  ...listRowMap.keys(),
+  ...listHistory.keys()
+]);
+
+for(const key of allListKeys){
+  const row = listRowMap.get(key);
+  const history = listHistory.get(key) || {};
   const nameHistory = history.name;
 
   if(nameHistory?.is_deleted)continue;
 
-  listNames[row.list_key] = nameHistory
+  const name = nameHistory
     ? nameHistory.value
-    : (row.name || row.list_key);
+    : (row?.name || key);
 
-  lists[row.list_key] = [];
+  if(!name)continue;
+
+  listNames[key] = name;
+  lists[key] = [];
 }for(const w of wordRows){
   if(!lists[w.list_key])continue;
 
