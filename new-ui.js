@@ -1677,7 +1677,10 @@ function mapStatus(s){
         if(!name)continue;
 
         listNames[key]=name;
-        lists[key]=[];
+
+        if(!isBuiltinList(key)){
+          lists[key]=[];
+        }
       }
 
       // 単語も履歴テーブルだけから復元
