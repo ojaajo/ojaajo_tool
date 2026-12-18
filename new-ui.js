@@ -1749,7 +1749,6 @@ function mapStatus(s){
     safeText('cloudStatusText','読み込みエラー：'+e.message);
   }
 }
-}updateHomeStats();populateExportLists();renderListIndex();renderCardLists();if(!el('listWordsView').hidden)renderWords();restoreInitialView()}catch(e){console.error('新UI読込失敗',e);safeText('cloudStatusText','読み込みエラー：'+e.message)}}
 // Prevent prototype forms from submitting data until persistence is implemented.
 
 document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();go(b.dataset.page)}));
